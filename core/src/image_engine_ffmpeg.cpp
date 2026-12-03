@@ -71,6 +71,8 @@ struct ImageOutput {
   bool jpeg = false;
   bool png = false;
   bool webp = false;
+  const char* muxer = "image2";
+  bool avif = false;
 };
 
 std::string lowercase_extension(const std::string& path) {
@@ -92,6 +94,10 @@ bool output_format_for(const std::string& path, ImageOutput* output) {
   }
   if (extension == ".webp") {
     *output = ImageOutput{"libwebp", AV_PIX_FMT_YUV420P, false, false, true};
+    return true;
+  }
+  if (extension == ".avif") {
+    *output = ImageOutput{"libaom-av1", AV_PIX_FMT_YUV420P, false, false, false, "avif", true};
     return true;
   }
   return false;
@@ -261,6 +267,7 @@ bool encode_image(AVFrame* source, const ImageOutput& output, const ZaimaJob& jo
   frame->format = pixel_format;
   frame->width = width;
   frame->height = height;
+  frame->pts = 0;
   if (av_frame_get_buffer(frame.get(), 32) < 0) {
     *status = ZAIMA_ERR_OUT_OF_MEMORY;
     return false;
@@ -294,6 +301,13 @@ bool encode_image(AVFrame* source, const ImageOutput& output, const ZaimaJob& jo
   } else if (output.webp) {
     av_opt_set_int(encoder_context->priv_data, "quality", quality, 0);
     av_opt_set_int(encoder_context->priv_data, "lossless", 0, 0);
+  } else if (output.avif) {
+    const int crf = std::clamp(63 - (quality * 63) / kMaxQuality, 0, 63);
+    encoder_context->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
+    av_opt_set_int(encoder_context->priv_data, "crf", crf, 0);
+    av_opt_set_int(encoder_context->priv_data, "cpu-used", 6, 0);
+    av_opt_set_int(encoder_context->priv_data, "still-picture", 1, 0);
+    av_opt_set(encoder_context->priv_data, "usage", "allintra", 0);
   }
 
   if (avcodec_open2(encoder_context.get(), encoder, nullptr) < 0) {
@@ -303,7 +317,8 @@ bool encode_image(AVFrame* source, const ImageOutput& output, const ZaimaJob& jo
 
   OutputFormatPtr output_context;
   AVFormatContext* raw_output = nullptr;
-  if (avformat_alloc_output_context2(&raw_output, nullptr, "image2", job.output_path.c_str()) < 0 ||
+  if (avformat_alloc_output_context2(&raw_output, nullptr, output.muxer,
+                                     job.output_path.c_str()) < 0 ||
       raw_output == nullptr) {
     *status = ZAIMA_ERR_ENGINE;
     return false;
@@ -337,6 +352,12 @@ bool encode_image(AVFrame* source, const ImageOutput& output, const ZaimaJob& jo
   bool written = false;
   auto write_packets = [&]() {
     while (avcodec_receive_packet(encoder_context.get(), packet.get()) == 0) {
+      if (packet->pts == AV_NOPTS_VALUE) {
+        packet->pts = 0;
+      }
+      if (packet->dts == AV_NOPTS_VALUE) {
+        packet->dts = 0;
+      }
       av_packet_rescale_ts(packet.get(), encoder_context->time_base, stream->time_base);
       packet->stream_index = stream->index;
       if (av_interleaved_write_frame(output_context.get(), packet.get()) < 0) {

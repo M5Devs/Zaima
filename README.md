@@ -164,8 +164,8 @@ uses the C ABI only; no Android or JNI header is present under `core/`.
 Android has no libvips package, so image conversion uses the FFmpeg backend
 when a prebuilt FFmpeg sysroot is available. Point
 `ZAIMA_ANDROID_FFMPEG_ROOT` at a directory containing `include/` and `lib/`
-with static `libav*`, x264, libvpx, mp3lame and webp libraries; Gradle forwards the
-variable to CMake. Without it the app still builds, but media and image tasks
+with static `libav*`, x264, libvpx, libaom, mp3lame and webp libraries; Gradle
+forwards the variable to CMake. Without it the app still builds, but media and image tasks
 report `ZAIMA_ERR_UNSUPPORTED`.
 
 ```bash
