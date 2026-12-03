@@ -1,0 +1,70 @@
+# Build trees
+build/
+build-*/
+out/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+install_manifest.txt
+compile_commands.json
+CTestTestfile.cmake
+Testing/
+_deps/
+
+# CMake user-local presets
+CMakeUserPresets.json
+
+# Compiled artifacts
+*.o
+*.obj
+*.lo
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.pdb
+*.ilk
+*.exp
+*.out
+*.dSYM/
+*.dSYM.zip
+
+# Editors and IDEs
+.vscode/
+.idea/
+*.iml
+*.swp
+*.swo
+*~
+.DS_Store
+.cache/
+.cproject
+.project
+compile_flags.txt
+
+# Android
+.gradle/
+local.properties
+captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# Apple
+DerivedData/
+xcuserdata/
+*.xcuserstate
+Pods/
+*.ipa
+*.dSYM
+
+# Logs and local tooling
+*.log
+.openhands/

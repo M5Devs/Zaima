@@ -1,0 +1,34 @@
+set(ZAIMA_CORE_SOURCES
+  src/system_caps.cpp
+  src/zaima.cpp)
+
+if(ZAIMA_BUILD_SHARED)
+  add_library(zaima_core SHARED ${ZAIMA_CORE_SOURCES})
+  target_compile_definitions(zaima_core PUBLIC ZAIMA_SHARED)
+else()
+  add_library(zaima_core STATIC ${ZAIMA_CORE_SOURCES})
+  target_compile_definitions(zaima_core PUBLIC ZAIMA_STATIC)
+endif()
+
+add_library(Zaima::core ALIAS zaima_core)
+
+set_target_properties(
+  zaima_core
+  PROPERTIES OUTPUT_NAME zaima
+             CXX_VISIBILITY_PRESET hidden
+             VISIBILITY_INLINES_HIDDEN ON
+             VERSION ${PROJECT_VERSION}
+             SOVERSION ${PROJECT_VERSION_MAJOR})
+
+target_compile_features(zaima_core PUBLIC cxx_std_20)
+
+target_include_directories(
+  zaima_core PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+                    $<INSTALL_INTERFACE:include>)
+
+target_compile_definitions(zaima_core
+                           PRIVATE ZAIMA_BUILDING_LIBRARY
+                                   ZAIMA_VERSION_STRING="${PROJECT_VERSION}")
+
+find_package(Threads REQUIRED)
+target_link_libraries(zaima_core PUBLIC Threads::Threads)
