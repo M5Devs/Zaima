@@ -18,3 +18,22 @@ if(ZAIMA_BUILD_CLI)
   add_test(NAME zaima_cli_version COMMAND zaima-cli --version)
   add_test(NAME zaima_cli_info COMMAND zaima-cli --info)
 endif()
+
+if(ZAIMA_BUILD_DESKTOP)
+  find_package(Qt6 REQUIRED COMPONENTS Core)
+
+  add_executable(
+    zaima_desktop_tests
+    test_desktop_worker.cpp
+    ${CMAKE_SOURCE_DIR}/ui/desktop/JobWorker.cpp
+    ${CMAKE_SOURCE_DIR}/ui/desktop/JobWorker.h
+    ${CMAKE_SOURCE_DIR}/ui/desktop/DesktopTypes.h)
+  set_target_properties(zaima_desktop_tests PROPERTIES AUTOMOC ON)
+  target_include_directories(zaima_desktop_tests PRIVATE ${CMAKE_SOURCE_DIR}/ui/desktop)
+  target_compile_features(zaima_desktop_tests PRIVATE cxx_std_20)
+  target_link_libraries(zaima_desktop_tests PRIVATE Qt6::Core Zaima::core)
+  add_test(NAME zaima_desktop_worker COMMAND zaima_desktop_tests)
+
+  add_test(NAME zaima_desktop_smoke COMMAND zaima-desktop --smoke-test)
+  set_tests_properties(zaima_desktop_smoke PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()

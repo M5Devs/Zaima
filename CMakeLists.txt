@@ -8,6 +8,7 @@ project(
 
 option(ZAIMA_BUILD_TESTS "Build the Zaima test suite" ON)
 option(ZAIMA_BUILD_CLI "Build the zaima-cli executable" ON)
+option(ZAIMA_BUILD_DESKTOP "Build the Zaima Qt 6 desktop GUI" OFF)
 option(ZAIMA_BUILD_SHARED "Build libzaima as a shared library" OFF)
 
 set(CMAKE_CXX_STANDARD 20)
@@ -23,7 +24,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 if(MSVC)
-  add_compile_options(/W4 /permissive-)
+  add_compile_options(/W4 /permissive- /utf-8)
 else()
   add_compile_options(-Wall -Wextra -Wpedantic)
 endif()
@@ -32,6 +33,10 @@ add_subdirectory(core)
 
 if(ZAIMA_BUILD_CLI)
   add_subdirectory(cli)
+endif()
+
+if(ZAIMA_BUILD_DESKTOP)
+  add_subdirectory(ui/desktop)
 endif()
 
 if(ZAIMA_BUILD_TESTS)

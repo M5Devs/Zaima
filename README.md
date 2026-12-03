@@ -35,7 +35,7 @@ zaima/
 │   └── src/              image (libvips), media (FFmpeg), jobs, system caps
 ├── cli/                  zaima-cli — reference command-line front end
 ├── ui/
-│   ├── desktop/          native desktop C++ front end (planned)
+│   ├── desktop/          Qt 6 Widgets desktop front end (C ABI only)
 │   ├── android/          Kotlin/JNI front end (planned)
 │   └── apple/            Swift/ObjC front end (planned)
 └── tests/                CTest suite with no external test framework
@@ -53,19 +53,20 @@ library exports only the `zaima_*` C ABI symbols.
 - libvips development files (`vips-dev`, `libvips-dev`)
 - FFmpeg development files: `libavformat`, `libavcodec`, `libavutil`,
   `libswscale`, `libswresample`
+- Qt 6 Widgets development files (optional, for `zaima-desktop`)
 
 On Debian/Ubuntu:
 
 ```bash
 sudo apt install build-essential cmake ninja-build pkg-config \
   libvips-dev libavformat-dev libavcodec-dev libavutil-dev \
-  libswscale-dev libswresample-dev
+  libswscale-dev libswresample-dev qt6-base-dev libxcb-cursor0
 ```
 
 On macOS (Homebrew):
 
 ```bash
-brew install cmake ninja pkg-config vips ffmpeg
+brew install cmake ninja pkg-config vips ffmpeg qt
 ```
 
 On Windows, use vcpkg or MSYS2 for libvips and FFmpeg, then configure with the
@@ -84,13 +85,48 @@ Useful options:
 | --- | --- | --- |
 | `ZAIMA_BUILD_SHARED` | `OFF` | Build `libzaima` as a shared library |
 | `ZAIMA_BUILD_CLI` | `ON` | Build the `zaima-cli` executable |
+| `ZAIMA_BUILD_DESKTOP` | `OFF` | Build the Qt 6 `zaima-desktop` GUI |
 | `ZAIMA_BUILD_TESTS` | `ON` | Build and register the CTest suite |
+
+For the desktop GUI:
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DZAIMA_BUILD_DESKTOP=ON
+cmake --build build
+./build/ui/desktop/zaima-desktop
+```
+
+The GUI links `zaima_core` through the public C ABI and has no access to
+libvips, FFmpeg or core internals. It requires `Qt6 COMPONENTS Widgets`.
 
 For a shared build:
 
 ```bash
 cmake -S . -B build-shared -G Ninja -DZAIMA_BUILD_SHARED=ON
 cmake --build build-shared
+```
+
+## Desktop GUI
+
+`zaima-desktop` is a batch-oriented Qt 6 Widgets front end:
+
+- Header badge with OS, architecture, logical cores, Eco threads and the
+  detected GPU backend from `zaima_get_system_caps`.
+- Drag and drop, `Add Files...`, `Remove` and `Clear` for the batch queue.
+- Per-row status (`Pending`, `Running`, `Done`, `Cancelled`, `Error`) plus
+  output size and percentage saved.
+- Task mode (`Auto`, image, video, audio, audio + cover), output format,
+  output folder, overwrite policy and cover image picker.
+- Compression presets, manual quality, target size, resize and stream copy.
+- Acceleration policy (auto, CPU only, GPU only) and Eco CPU mode.
+- Jobs run sequentially on a background `QThread`; progress callbacks are
+  marshalled to the UI with queued signals and Cancel calls
+  `zaima_job_cancel` immediately.
+
+Headless startup check:
+
+```bash
+QT_QPA_PLATFORM=offscreen ./build/ui/desktop/zaima-desktop --smoke-test
 ```
 
 ## Tests
@@ -101,8 +137,9 @@ ctest --output-on-failure
 ```
 
 The suite covers the C ABI, job option copying, cancellation, image, video and
-audio pipelines, compression presets, target-size output, audio-to-video, and
-the CLI's `--version` / `--info` output.
+audio pipelines, compression presets, target-size output, audio-to-video, the
+CLI's `--version` / `--info` output, the desktop worker queue and a headless
+desktop startup smoke test.
 
 ## CLI usage
 
@@ -151,5 +188,6 @@ Run `zaima-cli --help` for the complete option list.
 ## Status
 
 The C++20 core, C ABI, image engine, video/audio engine, compression presets,
-target-size control, audio-to-video pipeline and CLI are implemented and
-tested. Native desktop, Android and Apple front ends are the next milestones.
+target-size control, audio-to-video pipeline, CLI and Qt 6 desktop GUI are
+implemented and tested. Android (Kotlin/JNI) and Apple (Swift) front ends are
+the next milestones.
