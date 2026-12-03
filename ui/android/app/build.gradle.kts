@@ -1,5 +1,7 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
+val zaimaFfmpegRoot = System.getenv("ZAIMA_ANDROID_FFMPEG_ROOT").orEmpty()
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -31,7 +33,7 @@ android {
                     "-DZAIMA_BUILD_DESKTOP=OFF",
                     "-DZAIMA_BUILD_SHARED=OFF",
                     "-DZAIMA_ENABLE_VIPS=OFF",
-                    "-DZAIMA_ENABLE_FFMPEG=OFF",
+                    "-DZAIMA_ANDROID_FFMPEG_ROOT=$zaimaFfmpegRoot",
                 )
             }
         }

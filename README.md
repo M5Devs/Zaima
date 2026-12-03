@@ -54,7 +54,7 @@ library exports only the `zaima_*` C ABI symbols.
 - FFmpeg development files: `libavformat`, `libavcodec`, `libavutil`,
   `libswscale`, `libswresample`
 - Qt 6 Widgets development files (optional, for `zaima-desktop`)
-- JDK 17, Android SDK 35, NDK 27 and CMake 3.22.1 (optional, for Android)
+- JDK 17, Android SDK 35, NDK 27+ and CMake 3.22.1 (optional, for Android)
 
 On Debian/Ubuntu:
 
@@ -90,6 +90,7 @@ Useful options:
 | `ZAIMA_BUILD_TESTS` | `ON` | Build and register the CTest suite |
 | `ZAIMA_ENABLE_VIPS` | `ON` | Enable the libvips image backend |
 | `ZAIMA_ENABLE_FFMPEG` | `ON` | Enable the FFmpeg media backend |
+| `ZAIMA_ENABLE_IMAGE_FFMPEG` | `OFF` | Use FFmpeg for image conversion when libvips is unavailable |
 
 For the desktop GUI:
 
@@ -160,12 +161,15 @@ uses the C ABI only; no Android or JNI header is present under `core/`.
   requested. Temporary files live in the app cache and are deleted after each
   job.
 
-The initial Android build disables libvips and FFmpeg because their NDK
-sysroots are not bundled yet. The UI, JNI bridge, capabilities and job
-lifecycle are fully wired; media tasks report `ZAIMA_ERR_UNSUPPORTED` until
-those backends are added.
+Android has no libvips package, so image conversion uses the FFmpeg backend
+when a prebuilt FFmpeg sysroot is available. Point
+`ZAIMA_ANDROID_FFMPEG_ROOT` at a directory containing `include/` and `lib/`
+with static `libav*`, x264, mp3lame and webp libraries; Gradle forwards the
+variable to CMake. Without it the app still builds, but media and image tasks
+report `ZAIMA_ERR_UNSUPPORTED`.
 
 ```bash
+export ZAIMA_ANDROID_FFMPEG_ROOT=/path/to/ffmpeg-android
 cd ui/android
 ./gradlew :app:assembleDebug
 ./gradlew :app:testDebugUnitTest

@@ -1,5 +1,6 @@
 option(ZAIMA_ENABLE_VIPS "Enable the libvips image backend" ON)
 option(ZAIMA_ENABLE_FFMPEG "Enable the FFmpeg media backend" ON)
+option(ZAIMA_ENABLE_IMAGE_FFMPEG "Use FFmpeg for image conversion when libvips is unavailable" OFF)
 
 set(ZAIMA_CORE_SOURCES
   src/eco_mode.cpp
@@ -9,6 +10,8 @@ set(ZAIMA_CORE_SOURCES
 
 if(ZAIMA_ENABLE_VIPS)
   list(APPEND ZAIMA_CORE_SOURCES src/image_engine.cpp)
+elseif(ZAIMA_ENABLE_IMAGE_FFMPEG AND ZAIMA_ENABLE_FFMPEG)
+  list(APPEND ZAIMA_CORE_SOURCES src/image_engine_ffmpeg.cpp)
 else()
   list(APPEND ZAIMA_CORE_SOURCES src/image_engine_stub.cpp)
 endif()
@@ -65,11 +68,15 @@ if(ZAIMA_ENABLE_VIPS)
 endif()
 
 if(ZAIMA_ENABLE_FFMPEG)
-  pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
-                    libavformat
-                    libavcodec
-                    libavutil
-                    libswscale
-                    libswresample)
-  target_link_libraries(zaima_core PRIVATE PkgConfig::FFMPEG)
+  if(ZAIMA_FFMPEG_TARGET)
+    target_link_libraries(zaima_core PRIVATE ${ZAIMA_FFMPEG_TARGET})
+  else()
+    pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
+                      libavformat
+                      libavcodec
+                      libavutil
+                      libswscale
+                      libswresample)
+    target_link_libraries(zaima_core PRIVATE PkgConfig::FFMPEG)
+  endif()
 endif()
