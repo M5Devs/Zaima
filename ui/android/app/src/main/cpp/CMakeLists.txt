@@ -34,6 +34,7 @@ if(ZAIMA_ANDROID_FFMPEG_ROOT)
               "${ZAIMA_ANDROID_FFMPEG_ROOT}/lib/libavutil.a"
               "${ZAIMA_ANDROID_FFMPEG_ROOT}/lib/libx264.a"
               "${ZAIMA_ANDROID_FFMPEG_ROOT}/lib/libmp3lame.a"
+              "${ZAIMA_ANDROID_FFMPEG_ROOT}/lib/libvpx.a"
               "${ZAIMA_ANDROID_FFMPEG_ROOT}/lib/libwebp.a"
               "${ZAIMA_ANDROID_FFMPEG_ROOT}/lib/libsharpyuv.a"
               z android log mediandk camera2ndk m dl)
