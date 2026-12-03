@@ -7,11 +7,13 @@
 #include <mutex>
 #include <thread>
 
+#if ZAIMA_ENABLE_FFMPEG
 extern "C" {
-#include <libavcodec/avcodec.h>
-#include <libavutil/hwcontext.h>
-#include <libavutil/log.h>
+#  include <libavcodec/avcodec.h>
+#  include <libavutil/hwcontext.h>
+#  include <libavutil/log.h>
 }
+#endif
 
 namespace {
 
@@ -64,6 +66,7 @@ uint32_t compute_recommended_threads(uint32_t logical_cores) {
   return std::max(1u, logical_cores - reserved);
 }
 
+#if ZAIMA_ENABLE_FFMPEG
 struct HwProbeResult {
   bool available = false;
   const char* backend = "none";
@@ -77,19 +80,19 @@ struct HwCandidate {
 
 const HwCandidate* hw_candidates(std::size_t* count) {
   static const HwCandidate kCandidates[] = {
-#if defined(_WIN32)
+#  if defined(_WIN32)
       {"nvenc", "h264_nvenc", AV_HWDEVICE_TYPE_CUDA},
       {"qsv", "h264_qsv", AV_HWDEVICE_TYPE_QSV},
       {"amf", "h264_amf", AV_HWDEVICE_TYPE_NONE},
-#elif defined(__APPLE__)
+#  elif defined(__APPLE__)
       {"videotoolbox", "h264_videotoolbox", AV_HWDEVICE_TYPE_VIDEOTOOLBOX},
-#elif defined(__ANDROID__)
+#  elif defined(__ANDROID__)
       {"mediacodec", "h264_mediacodec", AV_HWDEVICE_TYPE_MEDIACODEC},
-#else
+#  else
       {"nvenc", "h264_nvenc", AV_HWDEVICE_TYPE_CUDA},
       {"vaapi", "h264_vaapi", AV_HWDEVICE_TYPE_VAAPI},
       {"qsv", "h264_qsv", AV_HWDEVICE_TYPE_QSV},
-#endif
+#  endif
   };
   *count = sizeof(kCandidates) / sizeof(kCandidates[0]);
   return kCandidates;
@@ -216,6 +219,7 @@ void ensure_hardware_probe() {
   probe_hardware_encoder();
   g_probe_done = true;
 }
+#endif
 
 }  // namespace
 
@@ -234,10 +238,16 @@ extern "C" ZaimaStatus zaima_get_system_caps(ZaimaSystemCaps* out_caps) {
   out_caps->cpu_logical_cores = logical_cores;
   out_caps->recommended_threads = compute_recommended_threads(logical_cores);
 
+#if ZAIMA_ENABLE_FFMPEG
   ensure_hardware_probe();
   out_caps->has_hw_video_enc = g_probe.available;
   out_caps->has_vulkan = false;
   copy_string(out_caps->hw_backend, sizeof(out_caps->hw_backend), g_probe.backend);
+#else
+  out_caps->has_hw_video_enc = false;
+  out_caps->has_vulkan = false;
+  copy_string(out_caps->hw_backend, sizeof(out_caps->hw_backend), "none");
+#endif
   copy_string(out_caps->os_name, sizeof(out_caps->os_name), detect_os_name());
   copy_string(out_caps->arch_name, sizeof(out_caps->arch_name), detect_arch_name());
 

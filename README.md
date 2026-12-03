@@ -36,7 +36,7 @@ zaima/
 ├── cli/                  zaima-cli — reference command-line front end
 ├── ui/
 │   ├── desktop/          Qt 6 Widgets desktop front end (C ABI only)
-│   ├── android/          Kotlin/JNI front end (planned)
+│   ├── android/          Kotlin/JNI front end (Compose, Material 3)
 │   └── apple/            Swift/ObjC front end (planned)
 └── tests/                CTest suite with no external test framework
 ```
@@ -54,6 +54,7 @@ library exports only the `zaima_*` C ABI symbols.
 - FFmpeg development files: `libavformat`, `libavcodec`, `libavutil`,
   `libswscale`, `libswresample`
 - Qt 6 Widgets development files (optional, for `zaima-desktop`)
+- JDK 17, Android SDK 35, NDK 27 and CMake 3.22.1 (optional, for Android)
 
 On Debian/Ubuntu:
 
@@ -87,6 +88,8 @@ Useful options:
 | `ZAIMA_BUILD_CLI` | `ON` | Build the `zaima-cli` executable |
 | `ZAIMA_BUILD_DESKTOP` | `OFF` | Build the Qt 6 `zaima-desktop` GUI |
 | `ZAIMA_BUILD_TESTS` | `ON` | Build and register the CTest suite |
+| `ZAIMA_ENABLE_VIPS` | `ON` | Enable the libvips image backend |
+| `ZAIMA_ENABLE_FFMPEG` | `ON` | Enable the FFmpeg media backend |
 
 For the desktop GUI:
 
@@ -104,6 +107,17 @@ For a shared build:
 ```bash
 cmake -S . -B build-shared -G Ninja -DZAIMA_BUILD_SHARED=ON
 cmake --build build-shared
+```
+
+Disabling `ZAIMA_ENABLE_VIPS` and `ZAIMA_ENABLE_FFMPEG` builds a dependency-free
+core for platform bring-up. Image and media tasks then return
+`ZAIMA_ERR_UNSUPPORTED`, while version, system capabilities, job lifecycle and
+cancellation keep working:
+
+```bash
+cmake -S . -B build-minimal -G Ninja \
+  -DZAIMA_ENABLE_VIPS=OFF -DZAIMA_ENABLE_FFMPEG=OFF
+cmake --build build-minimal
 ```
 
 ## Desktop GUI
@@ -129,6 +143,35 @@ Headless startup check:
 QT_QPA_PLATFORM=offscreen ./build/ui/desktop/zaima-desktop --smoke-test
 ```
 
+## Android
+
+`ui/android/` is a single-activity Kotlin + Jetpack Compose app that talks to
+`libzaima` through a JNI bridge (`app/src/main/cpp/zaima_jni.cpp`). The bridge
+uses the C ABI only; no Android or JNI header is present under `core/`.
+
+- System capabilities, version and job lifecycle are exposed through
+  `ZaimaNative`.
+- Progress callbacks are attached to the core worker thread with
+  `AttachCurrentThread` and detached when the callback returns.
+- Cancellation uses an opaque job handle, so a stale UI handle cannot touch a
+  recycled native job.
+- Inputs, cover images and outputs use the Storage Access Framework
+  (`OpenMultipleDocuments` and `CreateDocument`); no broad storage permission is
+  requested. Temporary files live in the app cache and are deleted after each
+  job.
+
+The initial Android build disables libvips and FFmpeg because their NDK
+sysroots are not bundled yet. The UI, JNI bridge, capabilities and job
+lifecycle are fully wired; media tasks report `ZAIMA_ERR_UNSUPPORTED` until
+those backends are added.
+
+```bash
+cd ui/android
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
 ## Tests
 
 ```bash
@@ -136,10 +179,11 @@ cd build
 ctest --output-on-failure
 ```
 
-The suite covers the C ABI, job option copying, cancellation, image, video and
-audio pipelines, compression presets, target-size output, audio-to-video, the
-CLI's `--version` / `--info` output, the desktop worker queue and a headless
-desktop startup smoke test.
+The CTest suite covers the C ABI, backend availability, job option copying,
+cancellation, image, video and audio pipelines, compression presets,
+target-size output, audio-to-video, the CLI's `--version` / `--info` output, the
+desktop worker queue and a headless desktop startup smoke test. Android JVM
+tests cover option and target-size parsing plus ViewModel state transitions.
 
 ## CLI usage
 
@@ -189,5 +233,6 @@ Run `zaima-cli --help` for the complete option list.
 
 The C++20 core, C ABI, image engine, video/audio engine, compression presets,
 target-size control, audio-to-video pipeline, CLI and Qt 6 desktop GUI are
-implemented and tested. Android (Kotlin/JNI) and Apple (Swift) front ends are
-the next milestones.
+implemented and tested. The Android Kotlin/JNI front end is implemented with
+SAF-based file access; native media backends for Android are the next step.
+The Apple (Swift) front end remains planned.
