@@ -19,13 +19,15 @@ ZaimaStatus run_task(const ZaimaJob& job, ZaimaProgressCallback cb, void* user_d
       return zaima::engine::process_video(job, cb, user_data, settings);
     case ZAIMA_TASK_AUDIO_PROCESS:
       return zaima::engine::process_audio(job, cb, user_data, settings);
+    case ZAIMA_TASK_AUDIO_TO_VIDEO:
+      return zaima::engine::process_audio_to_video(job, cb, user_data, settings);
   }
   return ZAIMA_ERR_UNSUPPORTED;
 }
 
 bool valid_task_type(ZaimaTaskType type) {
   return type == ZAIMA_TASK_IMAGE_PROCESS || type == ZAIMA_TASK_VIDEO_PROCESS ||
-         type == ZAIMA_TASK_AUDIO_PROCESS;
+         type == ZAIMA_TASK_AUDIO_PROCESS || type == ZAIMA_TASK_AUDIO_TO_VIDEO;
 }
 
 bool valid_quality(int32_t quality) {
@@ -38,6 +40,11 @@ bool valid_exec_mode(ZaimaExecMode mode) {
 
 bool valid_accel_mode(ZaimaAccelMode mode) {
   return mode == ZAIMA_ACCEL_AUTO || mode == ZAIMA_ACCEL_CPU_ONLY || mode == ZAIMA_ACCEL_GPU_ONLY;
+}
+
+bool valid_preset(ZaimaCompressionPreset preset) {
+  return preset == ZAIMA_PRESET_NONE || preset == ZAIMA_PRESET_ARCHIVE ||
+         preset == ZAIMA_PRESET_WEB_BALANCED || preset == ZAIMA_PRESET_TINY_MOBILE;
 }
 
 bool valid_optional_codec(const char* codec) {
@@ -84,7 +91,7 @@ extern "C" ZaimaJob* zaima_job_create(const ZaimaJobOptions* options) {
     return nullptr;
   }
   if (!valid_exec_mode(options->exec_mode) || !valid_accel_mode(options->accel_mode) ||
-      !valid_quality(options->quality)) {
+      !valid_quality(options->quality) || !valid_preset(options->preset)) {
     return nullptr;
   }
   if (options->input_path == nullptr || options->input_path[0] == '\0') {
@@ -93,7 +100,12 @@ extern "C" ZaimaJob* zaima_job_create(const ZaimaJobOptions* options) {
   if (options->output_path == nullptr || options->output_path[0] == '\0') {
     return nullptr;
   }
-  if (!valid_optional_codec(options->video_codec) || !valid_optional_codec(options->audio_codec)) {
+  if (!valid_optional_codec(options->video_codec) || !valid_optional_codec(options->audio_codec) ||
+      !valid_optional_codec(options->cover_image_path)) {
+    return nullptr;
+  }
+  if (options->task_type == ZAIMA_TASK_AUDIO_TO_VIDEO &&
+      (options->cover_image_path == nullptr || options->cover_image_path[0] == '\0')) {
     return nullptr;
   }
 
@@ -109,6 +121,11 @@ extern "C" ZaimaJob* zaima_job_create(const ZaimaJobOptions* options) {
     job->quality = options->quality;
     job->overwrite = options->overwrite;
     job->stream_copy = options->stream_copy;
+    job->preset = options->preset;
+    job->target_size_bytes = options->target_size_bytes;
+    if (options->cover_image_path != nullptr) {
+      job->cover_image_path = options->cover_image_path;
+    }
     if (options->video_codec != nullptr) {
       job->video_codec = options->video_codec;
     }

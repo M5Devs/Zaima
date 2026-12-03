@@ -16,7 +16,7 @@ constexpr int kExitOk = 0;
 constexpr int kExitFailure = 1;
 constexpr int kExitUsage = 2;
 
-enum class TaskOverride { kAuto, kImage, kVideo, kAudio };
+enum class TaskOverride { kAuto, kImage, kVideo, kAudio, kAudioToVideo };
 
 enum class MediaKind { kUnknown, kImage, kVideo, kAudio };
 
@@ -25,9 +25,12 @@ struct ConvertOptions {
   std::string output;
   std::string video_codec;
   std::string audio_codec;
+  std::string cover_image;
   uint32_t width = 0;
   uint32_t height = 0;
   int32_t quality = 80;
+  uint64_t target_size = 0;
+  ZaimaCompressionPreset preset = ZAIMA_PRESET_NONE;
   TaskOverride task = TaskOverride::kAuto;
   ZaimaAccelMode accel_mode = ZAIMA_ACCEL_AUTO;
   bool eco = false;
@@ -55,7 +58,7 @@ void print_usage(std::FILE* stream) {
                        "      --info          Print detected host capabilities\n"
                        "  -i, --input PATH    Input file\n"
                        "  -o, --output PATH   Output file\n"
-                       "      --task TYPE     Force image, video or audio processing\n"
+                       "      --task TYPE     Force image, video, audio or audio2video\n"
                        "  -q, --quality N     Quality 1-100 (default 80, -1 = auto)\n"
                        "      --width N       Target width in pixels (0 = auto)\n"
                        "      --height N      Target height in pixels (0 = auto)\n"
@@ -64,6 +67,9 @@ void print_usage(std::FILE* stream) {
                        "      --gpu-only      Fail if no hardware encoder is available\n"
                        "      --vcodec NAME   Video encoder (e.g. libx264, libx265, libvpx-vp9)\n"
                        "      --acodec NAME   Audio encoder (e.g. aac, libmp3lame, libopus)\n"
+                       "      --preset NAME   Compression preset: archive, balanced, tiny\n"
+                       "      --target-size N Output size cap (e.g. 10M, 25MB, 500K, bytes)\n"
+                       "      --cover PATH    Cover image for audio-to-video jobs\n"
                        "      --eco           CPU Eco mode: fewer threads, lower priority\n"
                        "      --overwrite     Replace an existing output file\n");
 }
@@ -139,12 +145,19 @@ bool resolve_task(const ConvertOptions& options, ZaimaTaskType* task, std::strin
     case TaskOverride::kAudio:
       *task = ZAIMA_TASK_AUDIO_PROCESS;
       return true;
+    case TaskOverride::kAudioToVideo:
+      *task = ZAIMA_TASK_AUDIO_TO_VIDEO;
+      return true;
     case TaskOverride::kAuto:
       break;
   }
 
   const MediaKind input_kind = kind_from_path(options.input);
   const MediaKind output_kind = kind_from_path(options.output);
+  if (!options.cover_image.empty() && input_kind == MediaKind::kAudio) {
+    *task = ZAIMA_TASK_AUDIO_TO_VIDEO;
+    return true;
+  }
   if (output_kind == MediaKind::kAudio) {
     *task = ZAIMA_TASK_AUDIO_PROCESS;
     return true;
@@ -170,7 +183,7 @@ bool resolve_task(const ConvertOptions& options, ZaimaTaskType* task, std::strin
     return true;
   }
 
-  *error = "cannot infer task type; use --task <image|video|audio>";
+  *error = "cannot infer task type; use --task <image|video|audio|audio2video>";
   return false;
 }
 
@@ -218,7 +231,69 @@ bool parse_task(const char* text, TaskOverride* task) {
     *task = TaskOverride::kAudio;
     return true;
   }
+  if (std::strcmp(text, "audio2video") == 0 || std::strcmp(text, "audio-to-video") == 0 ||
+      std::strcmp(text, "a2v") == 0) {
+    *task = TaskOverride::kAudioToVideo;
+    return true;
+  }
   return false;
+}
+
+bool parse_preset(const char* text, ZaimaCompressionPreset* preset) {
+  if (std::strcmp(text, "none") == 0) {
+    *preset = ZAIMA_PRESET_NONE;
+    return true;
+  }
+  if (std::strcmp(text, "archive") == 0) {
+    *preset = ZAIMA_PRESET_ARCHIVE;
+    return true;
+  }
+  if (std::strcmp(text, "balanced") == 0) {
+    *preset = ZAIMA_PRESET_WEB_BALANCED;
+    return true;
+  }
+  if (std::strcmp(text, "tiny") == 0) {
+    *preset = ZAIMA_PRESET_TINY_MOBILE;
+    return true;
+  }
+  return false;
+}
+
+bool parse_size(const char* text, uint64_t* out_value) {
+  if (text == nullptr || text[0] == '\0') {
+    return false;
+  }
+  errno = 0;
+  char* end = nullptr;
+  const unsigned long long value = std::strtoull(text, &end, 10);
+  if (errno != 0 || end == text) {
+    return false;
+  }
+
+  std::string suffix(end);
+  for (char& character : suffix) {
+    if (character >= 'A' && character <= 'Z') {
+      character = static_cast<char>(character - 'A' + 'a');
+    }
+  }
+  uint64_t multiplier = 1;
+  if (suffix.empty()) {
+    multiplier = 1;
+  } else if (suffix == "k" || suffix == "kb") {
+    multiplier = 1024;
+  } else if (suffix == "m" || suffix == "mb") {
+    multiplier = 1024ULL * 1024ULL;
+  } else if (suffix == "g" || suffix == "gb") {
+    multiplier = 1024ULL * 1024ULL * 1024ULL;
+  } else {
+    return false;
+  }
+
+  if (value > UINT64_MAX / multiplier) {
+    return false;
+  }
+  *out_value = static_cast<uint64_t>(value) * multiplier;
+  return true;
 }
 
 bool parse_convert_args(int argc, char** argv, ConvertOptions* options, std::string* error) {
@@ -278,7 +353,8 @@ bool parse_convert_args(int argc, char** argv, ConvertOptions* options, std::str
         return false;
       }
       if (!parse_task(value, &options->task)) {
-        *error = std::string("invalid task '") + value + "' (expected image, video or audio)";
+        *error = std::string("invalid task '") + value +
+                 "' (expected image, video, audio or audio2video)";
         return false;
       }
     } else if (std::strcmp(arg, "--vcodec") == 0) {
@@ -293,6 +369,31 @@ bool parse_convert_args(int argc, char** argv, ConvertOptions* options, std::str
         return false;
       }
       options->audio_codec = value;
+    } else if (std::strcmp(arg, "--preset") == 0) {
+      const char* value = take_value(arg);
+      if (value == nullptr) {
+        return false;
+      }
+      if (!parse_preset(value, &options->preset)) {
+        *error = std::string("invalid preset '") + value + "' (expected archive, balanced or tiny)";
+        return false;
+      }
+    } else if (std::strcmp(arg, "--target-size") == 0) {
+      const char* value = take_value(arg);
+      if (value == nullptr) {
+        return false;
+      }
+      if (!parse_size(value, &options->target_size)) {
+        *error = std::string("invalid target size '") + value +
+                 "' (examples: 500K, 10M, 25MB, raw bytes)";
+        return false;
+      }
+    } else if (std::strcmp(arg, "--cover") == 0) {
+      const char* value = take_value(arg);
+      if (value == nullptr) {
+        return false;
+      }
+      options->cover_image = value;
     } else if (std::strcmp(arg, "--copy") == 0) {
       options->stream_copy = true;
     } else if (std::strcmp(arg, "--cpu-only") == 0) {
@@ -387,6 +488,10 @@ int run_conversion(const ConvertOptions& options) {
   job_options.stream_copy = options.stream_copy;
   job_options.video_codec = options.video_codec.empty() ? nullptr : options.video_codec.c_str();
   job_options.audio_codec = options.audio_codec.empty() ? nullptr : options.audio_codec.c_str();
+  job_options.preset = options.preset;
+  job_options.target_size_bytes = options.target_size;
+  job_options.cover_image_path =
+      options.cover_image.empty() ? nullptr : options.cover_image.c_str();
 
   ZaimaJob* job = zaima_job_create(&job_options);
   if (job == nullptr) {

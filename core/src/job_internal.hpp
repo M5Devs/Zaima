@@ -15,11 +15,14 @@ struct ZaimaJob {
   std::string output_path;
   std::string video_codec;
   std::string audio_codec;
+  std::string cover_image_path;
   uint32_t target_width = 0;
   uint32_t target_height = 0;
   int32_t quality = -1;
   bool overwrite = false;
   bool stream_copy = false;
+  ZaimaCompressionPreset preset = ZAIMA_PRESET_NONE;
+  uint64_t target_size_bytes = 0;
   std::atomic<bool> cancel_requested{false};
 };
 

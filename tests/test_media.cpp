@@ -92,6 +92,53 @@ bool write_y4m(const std::filesystem::path& path, int width, int height, int fra
   return file.good();
 }
 
+bool write_noisy_y4m(const std::filesystem::path& path, int width, int height, int frame_count) {
+  std::ofstream file(path, std::ios::binary);
+  if (!file) {
+    return false;
+  }
+  file << "YUV4MPEG2 W" << width << " H" << height << " F25:1 Ip A1:1 C420jpeg\n";
+  const int chroma_width = width / 2;
+  const int chroma_height = height / 2;
+  uint32_t state = 0x12345678U;
+  for (int frame = 0; frame < frame_count; ++frame) {
+    file << "FRAME\n";
+    for (int y = 0; y < height; ++y) {
+      for (int x = 0; x < width; ++x) {
+        state = state * 1664525U + 1013904223U;
+        file.put(static_cast<char>((state >> 24) & 0xFF));
+      }
+    }
+    for (int y = 0; y < chroma_height; ++y) {
+      for (int x = 0; x < chroma_width; ++x) {
+        file.put(static_cast<char>(96 + frame * 4));
+      }
+    }
+    for (int y = 0; y < chroma_height; ++y) {
+      for (int x = 0; x < chroma_width; ++x) {
+        file.put(static_cast<char>(160 - frame * 4));
+      }
+    }
+  }
+  return file.good();
+}
+
+bool write_ppm(const std::filesystem::path& path, int width, int height) {
+  std::ofstream file(path, std::ios::binary);
+  if (!file) {
+    return false;
+  }
+  file << "P6\n" << width << " " << height << "\n255\n";
+  for (int y = 0; y < height; ++y) {
+    for (int x = 0; x < width; ++x) {
+      file.put(static_cast<char>((x * 255) / width));
+      file.put(static_cast<char>((y * 255) / height));
+      file.put(static_cast<char>(128));
+    }
+  }
+  return file.good();
+}
+
 bool write_wav(const std::filesystem::path& path, int sample_rate, int sample_count) {
   constexpr uint16_t kChannels = 1;
   constexpr uint16_t kBitsPerSample = 16;
@@ -171,7 +218,9 @@ ZaimaJob* create_job(ZaimaTaskType task, const std::filesystem::path& input,
                      const std::filesystem::path& output, ZaimaExecMode exec_mode = ZAIMA_EXEC_AUTO,
                      ZaimaAccelMode accel_mode = ZAIMA_ACCEL_AUTO, bool stream_copy = false,
                      int32_t quality = 80, uint32_t width = 0, uint32_t height = 0,
-                     const char* video_codec = nullptr, const char* audio_codec = nullptr) {
+                     const char* video_codec = nullptr, const char* audio_codec = nullptr,
+                     ZaimaCompressionPreset preset = ZAIMA_PRESET_NONE, uint64_t target_size = 0,
+                     const char* cover_image = nullptr) {
   const std::string input_path = input.string();
   const std::string output_path = output.string();
 
@@ -188,6 +237,9 @@ ZaimaJob* create_job(ZaimaTaskType task, const std::filesystem::path& input,
   options.stream_copy = stream_copy;
   options.video_codec = video_codec;
   options.audio_codec = audio_codec;
+  options.preset = preset;
+  options.target_size_bytes = target_size;
+  options.cover_image_path = cover_image;
   return zaima_job_create(&options);
 }
 
@@ -421,6 +473,116 @@ void test_job_option_copying() {
   CHECK(is_matroska(output));
 }
 
+void test_compression_presets() {
+  TempDir dir;
+  const auto source = dir.path() / "noisy.y4m";
+  CHECK(write_noisy_y4m(source, 160, 120, 50));
+
+  const auto archive = dir.path() / "archive.mp4";
+  ZaimaJob* job =
+      create_job(ZAIMA_TASK_VIDEO_PROCESS, source, archive, ZAIMA_EXEC_ECO_CPU,
+                 ZAIMA_ACCEL_CPU_ONLY, false, 80, 0, 0, nullptr, nullptr, ZAIMA_PRESET_ARCHIVE);
+  CHECK(job != nullptr);
+  CHECK(zaima_job_run(job, nullptr, nullptr) == ZAIMA_OK);
+  zaima_job_destroy(job);
+  CHECK(is_mp4_family(archive));
+
+  const auto tiny = dir.path() / "tiny.mp4";
+  job = create_job(ZAIMA_TASK_VIDEO_PROCESS, source, tiny, ZAIMA_EXEC_ECO_CPU, ZAIMA_ACCEL_CPU_ONLY,
+                   false, 80, 0, 0, nullptr, nullptr, ZAIMA_PRESET_TINY_MOBILE);
+  CHECK(job != nullptr);
+  CHECK(zaima_job_run(job, nullptr, nullptr) == ZAIMA_OK);
+  zaima_job_destroy(job);
+  CHECK(is_mp4_family(tiny));
+
+  std::error_code error;
+  const uintmax_t archive_size = std::filesystem::file_size(archive, error);
+  CHECK(!error);
+  const uintmax_t tiny_size = std::filesystem::file_size(tiny, error);
+  CHECK(!error);
+  CHECK(tiny_size < archive_size);
+}
+
+void test_target_size() {
+  TempDir dir;
+  const auto source = dir.path() / "noisy.y4m";
+  CHECK(write_noisy_y4m(source, 320, 240, 75));
+
+  const auto source_mp4 = dir.path() / "source.mp4";
+  ZaimaJob* job = create_job(ZAIMA_TASK_VIDEO_PROCESS, source, source_mp4, ZAIMA_EXEC_ECO_CPU,
+                             ZAIMA_ACCEL_CPU_ONLY);
+  CHECK(job != nullptr);
+  CHECK(zaima_job_run(job, nullptr, nullptr) == ZAIMA_OK);
+  zaima_job_destroy(job);
+
+  const uint64_t target = 150ULL * 1024ULL;
+  const auto output = dir.path() / "target.mp4";
+  job = create_job(ZAIMA_TASK_VIDEO_PROCESS, source_mp4, output, ZAIMA_EXEC_ECO_CPU,
+                   ZAIMA_ACCEL_CPU_ONLY, false, 80, 0, 0, nullptr, nullptr, ZAIMA_PRESET_NONE,
+                   target);
+  CHECK(job != nullptr);
+  CHECK(zaima_job_run(job, nullptr, nullptr) == ZAIMA_OK);
+  zaima_job_destroy(job);
+
+  std::error_code error;
+  const uintmax_t output_size = std::filesystem::file_size(output, error);
+  CHECK(!error);
+  CHECK(output_size <= target);
+
+  job = create_job(ZAIMA_TASK_VIDEO_PROCESS, source_mp4, dir.path() / "too-small.mp4",
+                   ZAIMA_EXEC_ECO_CPU, ZAIMA_ACCEL_CPU_ONLY, false, 80, 0, 0, nullptr, nullptr,
+                   ZAIMA_PRESET_NONE, 1024);
+  CHECK(job != nullptr);
+  CHECK(zaima_job_run(job, nullptr, nullptr) == ZAIMA_ERR_INVALID_ARG);
+  zaima_job_destroy(job);
+
+  job = create_job(ZAIMA_TASK_VIDEO_PROCESS, source_mp4, dir.path() / "copy-target.mp4",
+                   ZAIMA_EXEC_ECO_CPU, ZAIMA_ACCEL_CPU_ONLY, true, 80, 0, 0, nullptr, nullptr,
+                   ZAIMA_PRESET_NONE, target);
+  CHECK(job != nullptr);
+  CHECK(zaima_job_run(job, nullptr, nullptr) == ZAIMA_ERR_INVALID_ARG);
+  zaima_job_destroy(job);
+}
+
+void test_audio_to_video() {
+  TempDir dir;
+  const auto audio = dir.path() / "audio.wav";
+  const auto cover = dir.path() / "cover.ppm";
+  CHECK(write_wav(audio, 8000, 16000));
+  CHECK(write_ppm(cover, 320, 240));
+
+  const auto output = dir.path() / "cover-video.mp4";
+  ZaimaJob* job =
+      create_job(ZAIMA_TASK_AUDIO_TO_VIDEO, audio, output, ZAIMA_EXEC_ECO_CPU, ZAIMA_ACCEL_CPU_ONLY,
+                 false, 80, 0, 0, nullptr, nullptr, ZAIMA_PRESET_NONE, 0, cover.string().c_str());
+  CHECK(job != nullptr);
+  CHECK(zaima_job_run(job, nullptr, nullptr) == ZAIMA_OK);
+  zaima_job_destroy(job);
+  CHECK(is_mp4_family(output));
+
+  std::error_code error;
+  const uintmax_t output_size = std::filesystem::file_size(output, error);
+  CHECK(!error);
+  CHECK(output_size > 2000);
+
+  const auto extracted = dir.path() / "extracted.mp3";
+  job = create_job(ZAIMA_TASK_AUDIO_PROCESS, output, extracted);
+  CHECK(job != nullptr);
+  CHECK(zaima_job_run(job, nullptr, nullptr) == ZAIMA_OK);
+  zaima_job_destroy(job);
+  CHECK(is_mp3(extracted));
+
+  const auto missing_cover = dir.path() / "missing.mp4";
+  job = create_job(ZAIMA_TASK_AUDIO_TO_VIDEO, audio, missing_cover, ZAIMA_EXEC_ECO_CPU,
+                   ZAIMA_ACCEL_CPU_ONLY, false, 80, 0, 0, nullptr, nullptr, ZAIMA_PRESET_NONE, 0,
+                   (dir.path() / "nope.ppm").string().c_str());
+  CHECK(job != nullptr);
+  CHECK(zaima_job_run(job, nullptr, nullptr) == ZAIMA_ERR_INVALID_ARG);
+  zaima_job_destroy(job);
+
+  CHECK(create_job(ZAIMA_TASK_AUDIO_TO_VIDEO, audio, dir.path() / "no-cover.mp4") == nullptr);
+}
+
 }  // namespace
 
 int main() {
@@ -432,6 +594,9 @@ int main() {
   test_gpu_only_falls_back_or_fails();
   test_unsupported_combinations();
   test_job_option_copying();
+  test_compression_presets();
+  test_target_size();
+  test_audio_to_video();
 
   if (g_failures != 0) {
     std::fprintf(stderr, "%d check(s) failed\n", g_failures);

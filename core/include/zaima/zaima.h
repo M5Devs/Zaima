@@ -72,8 +72,22 @@ typedef struct ZaimaSystemCaps {
 typedef enum ZaimaTaskType {
   ZAIMA_TASK_IMAGE_PROCESS = 1,
   ZAIMA_TASK_VIDEO_PROCESS = 2,
-  ZAIMA_TASK_AUDIO_PROCESS = 3
+  ZAIMA_TASK_AUDIO_PROCESS = 3,
+  ZAIMA_TASK_AUDIO_TO_VIDEO = 4
 } ZaimaTaskType;
+
+/**
+ * Tuning preset for video compression.
+ *
+ * Presets override `quality` with a rate factor tuned after HandBrake's
+ * general-purpose presets. ZAIMA_PRESET_NONE keeps the manual quality mapping.
+ */
+typedef enum ZaimaCompressionPreset {
+  ZAIMA_PRESET_NONE = 0,         /**< Manual quality / engine defaults. */
+  ZAIMA_PRESET_ARCHIVE = 1,      /**< High quality (RF ~19), AAC stereo 160k. */
+  ZAIMA_PRESET_WEB_BALANCED = 2, /**< Fast 1080p style (RF ~22), AAC stereo 128k. */
+  ZAIMA_PRESET_TINY_MOBILE = 3   /**< RF ~27, caps to 720p, AAC stereo 96k. */
+} ZaimaCompressionPreset;
 
 /** Execution policy for a job. */
 typedef enum ZaimaExecMode {
@@ -105,16 +119,19 @@ typedef void (*ZaimaProgressCallback)(float progress, const char* stage, void* u
 typedef struct ZaimaJobOptions {
   ZaimaTaskType task_type;
   ZaimaExecMode exec_mode;
-  const char* input_path;    /**< NUL terminated source path. */
-  const char* output_path;   /**< NUL terminated destination path. */
-  uint32_t target_width;     /**< 0 keeps the source width or scales by height. */
-  uint32_t target_height;    /**< 0 keeps the source height or scales by width. */
-  int32_t quality;           /**< 1-100, or -1 to let the engine choose. */
-  bool overwrite;            /**< Replace an existing output file. */
-  ZaimaAccelMode accel_mode; /**< Hardware policy for video/audio jobs. */
-  bool stream_copy;          /**< Remux without re-encoding when compatible. */
-  const char* video_codec;   /**< NULL = auto from the output extension. */
-  const char* audio_codec;   /**< NULL = auto from the output extension. */
+  const char* input_path;        /**< NUL terminated source path. */
+  const char* output_path;       /**< NUL terminated destination path. */
+  uint32_t target_width;         /**< 0 keeps the source width or scales by height. */
+  uint32_t target_height;        /**< 0 keeps the source height or scales by width. */
+  int32_t quality;               /**< 1-100, or -1 to let the engine choose. */
+  bool overwrite;                /**< Replace an existing output file. */
+  ZaimaAccelMode accel_mode;     /**< Hardware policy for video/audio jobs. */
+  bool stream_copy;              /**< Remux without re-encoding when compatible. */
+  const char* video_codec;       /**< NULL = auto from the output extension. */
+  const char* audio_codec;       /**< NULL = auto from the output extension. */
+  ZaimaCompressionPreset preset; /**< Video tuning preset; NONE keeps manual quality. */
+  uint64_t target_size_bytes;    /**< 0 = disabled; otherwise the output size cap. */
+  const char* cover_image_path;  /**< Cover for ZAIMA_TASK_AUDIO_TO_VIDEO, else NULL. */
 } ZaimaJobOptions;
 
 /** Opaque job handle. */
@@ -137,8 +154,9 @@ ZAIMA_API ZaimaStatus zaima_get_system_caps(ZaimaSystemCaps* out_caps);
 /**
  * Creates a job from `options` and copies every string it needs.
  *
- * Returns NULL when `options` is NULL, a path is NULL or empty, the task type
- * or exec mode is unknown, or `quality` is neither -1 nor in [1, 100].
+ * Returns NULL when `options` is NULL, a required path is NULL or empty, the
+ * task type, exec mode, accel mode or preset is unknown, `quality` is neither
+ * -1 nor in [1, 100], or an AUDIO_TO_VIDEO job has no cover image.
  * The returned handle is released with zaima_job_destroy().
  */
 ZAIMA_API ZaimaJob* zaima_job_create(const ZaimaJobOptions* options);
