@@ -41,7 +41,9 @@ typedef enum ZaimaStatus {
   ZAIMA_ERR_OUT_OF_MEMORY = 3,
   ZAIMA_ERR_IO = 4,
   ZAIMA_ERR_BACKEND = 5,
-  ZAIMA_ERR_INTERNAL = 6
+  ZAIMA_ERR_INTERNAL = 6,
+  ZAIMA_ERR_CANCELLED = 7,
+  ZAIMA_ERR_ENGINE = 8
 } ZaimaStatus;
 
 /**
@@ -60,6 +62,48 @@ typedef struct ZaimaSystemCaps {
   char arch_name[ZAIMA_ARCH_NAME_MAX];
 } ZaimaSystemCaps;
 
+/**
+ * Kind of work a job performs.
+ *
+ * Only image processing exists today; the numbering leaves room for video and
+ * audio pipelines without breaking the ABI.
+ */
+typedef enum ZaimaTaskType { ZAIMA_TASK_IMAGE_PROCESS = 1 } ZaimaTaskType;
+
+/** Execution policy for a job. */
+typedef enum ZaimaExecMode {
+  ZAIMA_EXEC_AUTO = 0,    /**< Let the engine use its own defaults. */
+  ZAIMA_EXEC_ECO_CPU = 1, /**< Cap concurrency and lower worker priority. */
+  ZAIMA_EXEC_MAX_PERF = 2 /**< Use every logical core at normal priority. */
+} ZaimaExecMode;
+
+/**
+ * Progress reporter invoked from the job's worker thread.
+ *
+ * @param progress Fractional progress in [0.0f, 1.0f].
+ * @param stage    Static stage label such as "loading" or "encoding".
+ * @param user_data Opaque pointer passed to zaima_job_run().
+ *
+ * The callback may call zaima_job_cancel() on the running job. It must not
+ * call zaima_job_run() or zaima_job_destroy().
+ */
+typedef void (*ZaimaProgressCallback)(float progress, const char* stage, void* user_data);
+
+/** Immutable description of a job, consumed by zaima_job_create(). */
+typedef struct ZaimaJobOptions {
+  ZaimaTaskType task_type;
+  ZaimaExecMode exec_mode;
+  const char* input_path;  /**< NUL terminated source path. */
+  const char* output_path; /**< NUL terminated destination path. */
+  uint32_t target_width;   /**< 0 keeps the source width or scales by height. */
+  uint32_t target_height;  /**< 0 keeps the source height or scales by width. */
+  int32_t quality;         /**< 1-100, or -1 to let the engine choose. */
+  bool overwrite;          /**< Replace an existing output file. */
+} ZaimaJobOptions;
+
+/** Opaque job handle. */
+typedef struct ZaimaJob ZaimaJob;
+
 /** Returns the libzaima version as a static "major.minor.patch" string. */
 ZAIMA_API const char* zaima_get_version(void);
 
@@ -73,6 +117,37 @@ ZAIMA_API const char* zaima_status_string(ZaimaStatus status);
  * The call performs no blocking I/O and is safe to repeat.
  */
 ZAIMA_API ZaimaStatus zaima_get_system_caps(ZaimaSystemCaps* out_caps);
+
+/**
+ * Creates a job from `options` and copies every string it needs.
+ *
+ * Returns NULL when `options` is NULL, a path is NULL or empty, the task type
+ * or exec mode is unknown, or `quality` is neither -1 nor in [1, 100].
+ * The returned handle is released with zaima_job_destroy().
+ */
+ZAIMA_API ZaimaJob* zaima_job_create(const ZaimaJobOptions* options);
+
+/**
+ * Runs `job` synchronously on an internal worker thread.
+ *
+ * `cb` may be NULL. Progress callbacks are invoked from the worker thread, so
+ * they must not block for long. Returns ZAIMA_ERR_CANCELLED if cancellation was
+ * requested before the run or observed at a pipeline stage. A job may only be
+ * run once at a time, and must not be destroyed while running.
+ */
+ZAIMA_API ZaimaStatus zaima_job_run(ZaimaJob* job, ZaimaProgressCallback cb, void* user_data);
+
+/**
+ * Requests cancellation of `job`.
+ *
+ * Safe to call from any thread, including from inside a progress callback.
+ * Cancellation is sticky: a cancelled job stays cancelled for its lifetime.
+ * Passing NULL is a no-op.
+ */
+ZAIMA_API void zaima_job_cancel(ZaimaJob* job);
+
+/** Destroys a job. Must not be called while the job is running. NULL is a no-op. */
+ZAIMA_API void zaima_job_destroy(ZaimaJob* job);
 
 #ifdef __cplusplus
 } /* extern "C" */

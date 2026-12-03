@@ -1,9 +1,13 @@
 add_executable(zaima_tests test_core.cpp)
-
 target_compile_features(zaima_tests PRIVATE cxx_std_20)
 target_link_libraries(zaima_tests PRIVATE Zaima::core)
 
+add_executable(zaima_job_tests test_job.cpp)
+target_compile_features(zaima_job_tests PRIVATE cxx_std_20)
+target_link_libraries(zaima_job_tests PRIVATE Zaima::core)
+
 add_test(NAME zaima_core COMMAND zaima_tests)
+add_test(NAME zaima_job COMMAND zaima_job_tests)
 
 if(ZAIMA_BUILD_CLI)
   add_test(NAME zaima_cli_version COMMAND zaima-cli --version)

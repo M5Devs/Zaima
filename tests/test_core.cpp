@@ -21,6 +21,12 @@ void test_abi_contract() {
   CHECK(ZAIMA_OK == 0);
   CHECK(ZAIMA_ERR_INVALID_ARG == 1);
   CHECK(ZAIMA_ERR_UNSUPPORTED == 2);
+  CHECK(ZAIMA_ERR_CANCELLED == 7);
+  CHECK(ZAIMA_ERR_ENGINE == 8);
+  CHECK(ZAIMA_TASK_IMAGE_PROCESS == 1);
+  CHECK(ZAIMA_EXEC_AUTO == 0);
+  CHECK(ZAIMA_EXEC_ECO_CPU == 1);
+  CHECK(ZAIMA_EXEC_MAX_PERF == 2);
   CHECK(sizeof(ZaimaSystemCaps) >= 2 * sizeof(uint32_t) + 2 * sizeof(bool) + 64);
 }
 
@@ -34,8 +40,9 @@ void test_version() {
 
 void test_status_strings() {
   const ZaimaStatus statuses[] = {
-      ZAIMA_OK,     ZAIMA_ERR_INVALID_ARG, ZAIMA_ERR_UNSUPPORTED, ZAIMA_ERR_OUT_OF_MEMORY,
-      ZAIMA_ERR_IO, ZAIMA_ERR_BACKEND,     ZAIMA_ERR_INTERNAL};
+      ZAIMA_OK,        ZAIMA_ERR_INVALID_ARG, ZAIMA_ERR_UNSUPPORTED, ZAIMA_ERR_OUT_OF_MEMORY,
+      ZAIMA_ERR_IO,    ZAIMA_ERR_BACKEND,     ZAIMA_ERR_INTERNAL,    ZAIMA_ERR_CANCELLED,
+      ZAIMA_ERR_ENGINE};
   for (ZaimaStatus status : statuses) {
     const char* text = zaima_status_string(status);
     CHECK(text != nullptr);

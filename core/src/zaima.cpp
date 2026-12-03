@@ -20,6 +20,10 @@ extern "C" const char* zaima_status_string(ZaimaStatus status) {
       return "backend error";
     case ZAIMA_ERR_INTERNAL:
       return "internal error";
+    case ZAIMA_ERR_CANCELLED:
+      return "cancelled";
+    case ZAIMA_ERR_ENGINE:
+      return "engine error";
   }
   return "unknown status";
 }

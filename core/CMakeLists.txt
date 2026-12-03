@@ -1,4 +1,7 @@
 set(ZAIMA_CORE_SOURCES
+  src/eco_mode.cpp
+  src/image_engine.cpp
+  src/job.cpp
   src/system_caps.cpp
   src/zaima.cpp)
 
@@ -32,3 +35,9 @@ target_compile_definitions(zaima_core
 
 find_package(Threads REQUIRED)
 target_link_libraries(zaima_core PUBLIC Threads::Threads)
+
+# libvips is an implementation detail: its headers and libraries stay private to
+# the core, never leaking into zaima.h or the native front ends.
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(VIPS REQUIRED IMPORTED_TARGET vips)
+target_link_libraries(zaima_core PRIVATE PkgConfig::VIPS)
