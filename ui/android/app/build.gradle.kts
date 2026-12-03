@@ -1,12 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
-val zaimaFfmpegRoot = System.getenv("ZAIMA_ANDROID_FFMPEG_ROOT").orEmpty()
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val zaimaFfmpegRoot = System.getenv("ZAIMA_ANDROID_FFMPEG_ROOT").orEmpty()
 
 android {
     namespace = "io.github.m5devs.zaima"
