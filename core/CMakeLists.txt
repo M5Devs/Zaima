@@ -2,6 +2,7 @@ set(ZAIMA_CORE_SOURCES
   src/eco_mode.cpp
   src/image_engine.cpp
   src/job.cpp
+  src/media_engine.cpp
   src/system_caps.cpp
   src/zaima.cpp)
 
@@ -41,3 +42,12 @@ target_link_libraries(zaima_core PUBLIC Threads::Threads)
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(VIPS REQUIRED IMPORTED_TARGET vips)
 target_link_libraries(zaima_core PRIVATE PkgConfig::VIPS)
+
+# FFmpeg libav* is likewise private to core/src/media_engine.cpp.
+pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
+                  libavformat
+                  libavcodec
+                  libavutil
+                  libswscale
+                  libswresample)
+target_link_libraries(zaima_core PRIVATE PkgConfig::FFMPEG)

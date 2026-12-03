@@ -1,6 +1,7 @@
 #include "eco_mode.hpp"
 #include "image_engine.hpp"
 #include "job_internal.hpp"
+#include "media_engine.hpp"
 #include "zaima/zaima.h"
 
 #include <atomic>
@@ -14,8 +15,17 @@ ZaimaStatus run_task(const ZaimaJob& job, ZaimaProgressCallback cb, void* user_d
   switch (job.task_type) {
     case ZAIMA_TASK_IMAGE_PROCESS:
       return zaima::engine::process_image(job, cb, user_data, settings);
+    case ZAIMA_TASK_VIDEO_PROCESS:
+      return zaima::engine::process_video(job, cb, user_data, settings);
+    case ZAIMA_TASK_AUDIO_PROCESS:
+      return zaima::engine::process_audio(job, cb, user_data, settings);
   }
   return ZAIMA_ERR_UNSUPPORTED;
+}
+
+bool valid_task_type(ZaimaTaskType type) {
+  return type == ZAIMA_TASK_IMAGE_PROCESS || type == ZAIMA_TASK_VIDEO_PROCESS ||
+         type == ZAIMA_TASK_AUDIO_PROCESS;
 }
 
 bool valid_quality(int32_t quality) {
@@ -24,6 +34,14 @@ bool valid_quality(int32_t quality) {
 
 bool valid_exec_mode(ZaimaExecMode mode) {
   return mode == ZAIMA_EXEC_AUTO || mode == ZAIMA_EXEC_ECO_CPU || mode == ZAIMA_EXEC_MAX_PERF;
+}
+
+bool valid_accel_mode(ZaimaAccelMode mode) {
+  return mode == ZAIMA_ACCEL_AUTO || mode == ZAIMA_ACCEL_CPU_ONLY || mode == ZAIMA_ACCEL_GPU_ONLY;
+}
+
+bool valid_optional_codec(const char* codec) {
+  return codec == nullptr || codec[0] != '\0';
 }
 
 ZaimaStatus run_job(ZaimaJob& job, ZaimaProgressCallback cb, void* user_data) {
@@ -62,10 +80,11 @@ extern "C" ZaimaJob* zaima_job_create(const ZaimaJobOptions* options) {
   if (options == nullptr) {
     return nullptr;
   }
-  if (options->task_type != ZAIMA_TASK_IMAGE_PROCESS) {
+  if (!valid_task_type(options->task_type)) {
     return nullptr;
   }
-  if (!valid_exec_mode(options->exec_mode) || !valid_quality(options->quality)) {
+  if (!valid_exec_mode(options->exec_mode) || !valid_accel_mode(options->accel_mode) ||
+      !valid_quality(options->quality)) {
     return nullptr;
   }
   if (options->input_path == nullptr || options->input_path[0] == '\0') {
@@ -74,17 +93,28 @@ extern "C" ZaimaJob* zaima_job_create(const ZaimaJobOptions* options) {
   if (options->output_path == nullptr || options->output_path[0] == '\0') {
     return nullptr;
   }
+  if (!valid_optional_codec(options->video_codec) || !valid_optional_codec(options->audio_codec)) {
+    return nullptr;
+  }
 
   try {
     auto* job = new ZaimaJob();
     job->task_type = options->task_type;
     job->exec_mode = options->exec_mode;
+    job->accel_mode = options->accel_mode;
     job->input_path = options->input_path;
     job->output_path = options->output_path;
     job->target_width = options->target_width;
     job->target_height = options->target_height;
     job->quality = options->quality;
     job->overwrite = options->overwrite;
+    job->stream_copy = options->stream_copy;
+    if (options->video_codec != nullptr) {
+      job->video_codec = options->video_codec;
+    }
+    if (options->audio_codec != nullptr) {
+      job->audio_codec = options->audio_codec;
+    }
     return job;
   } catch (...) {
     return nullptr;

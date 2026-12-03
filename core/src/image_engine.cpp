@@ -17,16 +17,20 @@ constexpr int kMinQuality = 1;
 constexpr int kMaxQuality = 100;
 constexpr int kMaxPngCompression = 9;
 
-std::once_flag g_vips_init_once;
+std::mutex g_vips_init_mutex;
+bool g_vips_initialized = false;
 ZaimaStatus g_vips_init_status = ZAIMA_ERR_ENGINE;
 
 ZaimaStatus ensure_vips() {
-  std::call_once(g_vips_init_once, []() {
-    g_vips_init_status = VIPS_INIT("zaima") == 0 ? ZAIMA_OK : ZAIMA_ERR_ENGINE;
-    if (g_vips_init_status != ZAIMA_OK) {
-      vips_error_clear();
-    }
-  });
+  const std::lock_guard<std::mutex> lock(g_vips_init_mutex);
+  if (g_vips_initialized) {
+    return g_vips_init_status;
+  }
+  g_vips_init_status = VIPS_INIT("zaima") == 0 ? ZAIMA_OK : ZAIMA_ERR_ENGINE;
+  if (g_vips_init_status != ZAIMA_OK) {
+    vips_error_clear();
+  }
+  g_vips_initialized = true;
   return g_vips_init_status;
 }
 

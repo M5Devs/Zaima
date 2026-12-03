@@ -24,10 +24,15 @@ void test_abi_contract() {
   CHECK(ZAIMA_ERR_CANCELLED == 7);
   CHECK(ZAIMA_ERR_ENGINE == 8);
   CHECK(ZAIMA_TASK_IMAGE_PROCESS == 1);
+  CHECK(ZAIMA_TASK_VIDEO_PROCESS == 2);
+  CHECK(ZAIMA_TASK_AUDIO_PROCESS == 3);
   CHECK(ZAIMA_EXEC_AUTO == 0);
   CHECK(ZAIMA_EXEC_ECO_CPU == 1);
   CHECK(ZAIMA_EXEC_MAX_PERF == 2);
-  CHECK(sizeof(ZaimaSystemCaps) >= 2 * sizeof(uint32_t) + 2 * sizeof(bool) + 64);
+  CHECK(ZAIMA_ACCEL_AUTO == 0);
+  CHECK(ZAIMA_ACCEL_CPU_ONLY == 1);
+  CHECK(ZAIMA_ACCEL_GPU_ONLY == 2);
+  CHECK(sizeof(ZaimaSystemCaps) >= 2 * sizeof(uint32_t) + 2 * sizeof(bool) + 96);
 }
 
 void test_version() {
@@ -66,6 +71,9 @@ void test_system_caps() {
   CHECK(std::strlen(caps.os_name) < sizeof(caps.os_name));
   CHECK(std::strlen(caps.arch_name) > 0);
   CHECK(std::strlen(caps.arch_name) < sizeof(caps.arch_name));
+  CHECK(std::strlen(caps.hw_backend) > 0);
+  CHECK(std::strlen(caps.hw_backend) < sizeof(caps.hw_backend));
+  CHECK(caps.has_hw_video_enc == (std::strcmp(caps.hw_backend, "none") != 0));
 
   ZaimaSystemCaps second{};
   CHECK(zaima_get_system_caps(&second) == ZAIMA_OK);

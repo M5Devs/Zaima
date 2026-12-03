@@ -32,6 +32,7 @@ extern "C" {
 
 #define ZAIMA_OS_NAME_MAX 32
 #define ZAIMA_ARCH_NAME_MAX 32
+#define ZAIMA_HW_BACKEND_MAX 32
 
 /** Result code returned by every fallible core entry point. */
 typedef enum ZaimaStatus {
@@ -60,15 +61,19 @@ typedef struct ZaimaSystemCaps {
   bool has_hw_video_enc;
   char os_name[ZAIMA_OS_NAME_MAX];
   char arch_name[ZAIMA_ARCH_NAME_MAX];
+  char hw_backend[ZAIMA_HW_BACKEND_MAX]; /**< "nvenc", "vaapi", ... or "none". */
 } ZaimaSystemCaps;
 
 /**
  * Kind of work a job performs.
  *
- * Only image processing exists today; the numbering leaves room for video and
- * audio pipelines without breaking the ABI.
+ * The numbering leaves room for new pipelines without breaking the ABI.
  */
-typedef enum ZaimaTaskType { ZAIMA_TASK_IMAGE_PROCESS = 1 } ZaimaTaskType;
+typedef enum ZaimaTaskType {
+  ZAIMA_TASK_IMAGE_PROCESS = 1,
+  ZAIMA_TASK_VIDEO_PROCESS = 2,
+  ZAIMA_TASK_AUDIO_PROCESS = 3
+} ZaimaTaskType;
 
 /** Execution policy for a job. */
 typedef enum ZaimaExecMode {
@@ -76,6 +81,13 @@ typedef enum ZaimaExecMode {
   ZAIMA_EXEC_ECO_CPU = 1, /**< Cap concurrency and lower worker priority. */
   ZAIMA_EXEC_MAX_PERF = 2 /**< Use every logical core at normal priority. */
 } ZaimaExecMode;
+
+/** Hardware acceleration policy for video and audio jobs. */
+typedef enum ZaimaAccelMode {
+  ZAIMA_ACCEL_AUTO = 0,     /**< Try hardware first, fall back to CPU. */
+  ZAIMA_ACCEL_CPU_ONLY = 1, /**< Never use a hardware encoder. */
+  ZAIMA_ACCEL_GPU_ONLY = 2  /**< Fail if no hardware encoder can be used. */
+} ZaimaAccelMode;
 
 /**
  * Progress reporter invoked from the job's worker thread.
@@ -93,12 +105,16 @@ typedef void (*ZaimaProgressCallback)(float progress, const char* stage, void* u
 typedef struct ZaimaJobOptions {
   ZaimaTaskType task_type;
   ZaimaExecMode exec_mode;
-  const char* input_path;  /**< NUL terminated source path. */
-  const char* output_path; /**< NUL terminated destination path. */
-  uint32_t target_width;   /**< 0 keeps the source width or scales by height. */
-  uint32_t target_height;  /**< 0 keeps the source height or scales by width. */
-  int32_t quality;         /**< 1-100, or -1 to let the engine choose. */
-  bool overwrite;          /**< Replace an existing output file. */
+  const char* input_path;    /**< NUL terminated source path. */
+  const char* output_path;   /**< NUL terminated destination path. */
+  uint32_t target_width;     /**< 0 keeps the source width or scales by height. */
+  uint32_t target_height;    /**< 0 keeps the source height or scales by width. */
+  int32_t quality;           /**< 1-100, or -1 to let the engine choose. */
+  bool overwrite;            /**< Replace an existing output file. */
+  ZaimaAccelMode accel_mode; /**< Hardware policy for video/audio jobs. */
+  bool stream_copy;          /**< Remux without re-encoding when compatible. */
+  const char* video_codec;   /**< NULL = auto from the output extension. */
+  const char* audio_codec;   /**< NULL = auto from the output extension. */
 } ZaimaJobOptions;
 
 /** Opaque job handle. */
